@@ -12,4 +12,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 ferrix-core = { path = "../ferrix-core" }
-pyo3 = { version = "0.22", features = ["extension-module", "abi3-py39"] }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }

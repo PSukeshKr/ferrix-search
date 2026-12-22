@@ -332,8 +332,13 @@ impl HnswIndex {
         // Phase 1: greedy descent from top layer down to node_level + 1.
         if self.max_level > node_level {
             for level in (node_level + 1..=self.max_level).rev() {
-                let (next_ep, next_dist) =
-                    self.greedy_search_layer(&query_vec, sq8_query.as_ref(), curr_ep, curr_dist, level);
+                let (next_ep, next_dist) = self.greedy_search_layer(
+                    &query_vec,
+                    sq8_query.as_ref(),
+                    curr_ep,
+                    curr_dist,
+                    level,
+                );
                 curr_ep = next_ep;
                 curr_dist = next_dist;
             }
@@ -383,7 +388,9 @@ impl HnswIndex {
                                 id: other,
                             })
                             .collect();
-                        cands.sort_by(|a, b| a.dist.total_cmp(&b.dist).then_with(|| a.id.cmp(&b.id)));
+                        cands.sort_by(|a, b| {
+                            a.dist.total_cmp(&b.dist).then_with(|| a.id.cmp(&b.id))
+                        });
                         self.select_neighbors_heuristic(&cands, max_conn)
                     };
                     self.links[nb as usize][level] = pruned;
@@ -612,7 +619,12 @@ impl HnswIndex {
         };
 
         let mut scored: Vec<(u32, f32)> = (0..self.len() as u32)
-            .map(|id| (id, 1.0 - self.dist_f32_query(&query, sq8_query.as_ref(), id)))
+            .map(|id| {
+                (
+                    id,
+                    1.0 - self.dist_f32_query(&query, sq8_query.as_ref(), id),
+                )
+            })
             .collect();
         scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         scored.truncate(top_k);

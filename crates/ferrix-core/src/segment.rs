@@ -68,7 +68,12 @@ impl SegmentData {
     }
 
     /// Run BM25 search using zero-copy mmap posting bytes when available.
-    pub fn search_bm25(&self, query: &str, top_k: usize, deleted: Option<&[bool]>) -> Vec<(u32, f32)> {
+    pub fn search_bm25(
+        &self,
+        query: &str,
+        top_k: usize,
+        deleted: Option<&[bool]>,
+    ) -> Vec<(u32, f32)> {
         self.bm25
             .search_against_bytes(self.posting_bytes(), query, top_k, deleted)
     }
@@ -210,11 +215,19 @@ impl SegmentData {
     }
 }
 
-type ParsedSegment = (Vec<String>, Vec<String>, Bm25Index, HnswIndex, (usize, usize));
+type ParsedSegment = (
+    Vec<String>,
+    Vec<String>,
+    Bm25Index,
+    HnswIndex,
+    (usize, usize),
+);
 
 fn parse_segment(bytes: &[u8]) -> Result<ParsedSegment> {
     if bytes.len() < HEADER_LEN {
-        return Err(FerrixError::CorruptData("segment smaller than header".into()));
+        return Err(FerrixError::CorruptData(
+            "segment smaller than header".into(),
+        ));
     }
     if &bytes[0..4] != SEGMENT_MAGIC {
         return Err(FerrixError::CorruptData("invalid segment magic".into()));
@@ -298,7 +311,11 @@ fn parse_segment(bytes: &[u8]) -> Result<ParsedSegment> {
 
     // HNSW graph block
     let ep_raw = read_u32(bytes, &mut cur)?;
-    let entry_point = if ep_raw == u32::MAX { None } else { Some(ep_raw) };
+    let entry_point = if ep_raw == u32::MAX {
+        None
+    } else {
+        Some(ep_raw)
+    };
     let max_level = read_u32(bytes, &mut cur)? as usize;
     let levels = read_bytes(bytes, &mut cur, num_docs)?.to_vec();
     let mut links: Vec<NodeLinks> = Vec::with_capacity(num_docs);
@@ -319,7 +336,9 @@ fn parse_segment(bytes: &[u8]) -> Result<ParsedSegment> {
     // Vector store block
     let store_mode = QuantMode::from_u8(read_u8(bytes, &mut cur)?)?;
     if store_mode != quant_mode {
-        return Err(FerrixError::CorruptData("vector quant mode mismatch".into()));
+        return Err(FerrixError::CorruptData(
+            "vector quant mode mismatch".into(),
+        ));
     }
     let vectors = match store_mode {
         QuantMode::F32 => {
@@ -419,17 +438,23 @@ fn read_u8(buf: &[u8], cur: &mut usize) -> Result<u8> {
 
 #[inline]
 fn read_u32(buf: &[u8], cur: &mut usize) -> Result<u32> {
-    Ok(u32::from_le_bytes(read_bytes(buf, cur, 4)?.try_into().unwrap()))
+    Ok(u32::from_le_bytes(
+        read_bytes(buf, cur, 4)?.try_into().unwrap(),
+    ))
 }
 
 #[inline]
 fn read_u64(buf: &[u8], cur: &mut usize) -> Result<u64> {
-    Ok(u64::from_le_bytes(read_bytes(buf, cur, 8)?.try_into().unwrap()))
+    Ok(u64::from_le_bytes(
+        read_bytes(buf, cur, 8)?.try_into().unwrap(),
+    ))
 }
 
 #[inline]
 fn read_f32(buf: &[u8], cur: &mut usize) -> Result<f32> {
-    Ok(f32::from_le_bytes(read_bytes(buf, cur, 4)?.try_into().unwrap()))
+    Ok(f32::from_le_bytes(
+        read_bytes(buf, cur, 4)?.try_into().unwrap(),
+    ))
 }
 
 #[inline]

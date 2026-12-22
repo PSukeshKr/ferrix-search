@@ -59,6 +59,9 @@ mod tests {
             tokenize("Hello, World! BM25 + HNSW v0.1"),
             vec!["hello", "world", "bm25", "hnsw", "v0", "1"]
         );
-        assert_eq!(tokenize("Café naïve résumé"), vec!["café", "naïve", "résumé"]);
+        assert_eq!(
+            tokenize("Café naïve résumé"),
+            vec!["café", "naïve", "résumé"]
+        );
     }
 }

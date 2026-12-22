@@ -20,8 +20,7 @@ jobs:
       - name: Install package and benchmark dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ".[bench]" maturin
-          maturin develop --release
+          python -m pip install ".[bench]"
       - name: Prepare BEIR SciFact dataset and embeddings
         run: python scripts/prepare_scifact.py
       - name: Run full benchmark suite (vs faiss-cpu & rank_bm25)

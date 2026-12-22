@@ -188,7 +188,10 @@ mod tests {
 
         let exact = dot_f32(a, b);
         let approx = qz.score_query(&qz.prepare_query(a), &cb);
-        assert!((exact - approx).abs() < 0.02, "exact={exact}, approx={approx}");
+        assert!(
+            (exact - approx).abs() < 0.02,
+            "exact={exact}, approx={approx}"
+        );
 
         let recon = qz.decode(&ca);
         for j in 0..dim {

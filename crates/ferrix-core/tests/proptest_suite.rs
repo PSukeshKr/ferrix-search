@@ -184,9 +184,7 @@ fn segment_mmap_reload_is_byte_identical_f32_and_sq8() {
     let doc_texts: Vec<String> = (0..40)
         .map(|i| format!("document {i} rust hybrid search bm25 hnsw group{}", i % 5))
         .collect();
-    let vectors: Vec<f32> = (0..40 * dim)
-        .map(|i| ((i as f32) * 0.17).sin())
-        .collect();
+    let vectors: Vec<f32> = (0..40 * dim).map(|i| ((i as f32) * 0.17).sin()).collect();
 
     for mode in [QuantMode::F32, QuantMode::Sq8] {
         let mut cfg = EngineConfig::new(dim);
@@ -198,8 +196,8 @@ fn segment_mmap_reload_is_byte_identical_f32_and_sq8() {
             seed: 7,
             quant_mode: mode,
         };
-        let eng = HybridEngine::build_bulk(cfg, doc_ids.clone(), doc_texts.clone(), &vectors)
-            .unwrap();
+        let eng =
+            HybridEngine::build_bulk(cfg, doc_ids.clone(), doc_texts.clone(), &vectors).unwrap();
         let seg_path = dir.join(format!("seg_{mode:?}.frxs"));
         eng.save_segment(&seg_path).unwrap();
         let disk_bytes = std::fs::read(&seg_path).unwrap();
@@ -229,7 +227,9 @@ fn concurrent_readers_and_writer_under_rwlock() {
     let engine = Arc::new(HybridEngine::open(&dir, cfg).unwrap());
 
     for i in 0..30 {
-        let vec: Vec<f32> = (0..dim).map(|j| ((i * dim + j) as f32 * 0.1).sin()).collect();
+        let vec: Vec<f32> = (0..dim)
+            .map(|j| ((i * dim + j) as f32 * 0.1).sin())
+            .collect();
         engine
             .upsert(format!("init-{i}"), format!("search rust item {i}"), vec)
             .unwrap();
@@ -245,7 +245,9 @@ fn concurrent_readers_and_writer_under_rwlock() {
             let q = vec![0.1f32; dim];
             let mut reads = 0usize;
             while !s.load(Ordering::Relaxed) {
-                let hits = e.search_hybrid("search rust", &q, 5, Some(16), None).unwrap();
+                let hits = e
+                    .search_hybrid("search rust", &q, 5, Some(16), None)
+                    .unwrap();
                 assert!(!hits.is_empty());
                 reads += 1;
             }
@@ -267,7 +269,11 @@ fn concurrent_readers_and_writer_under_rwlock() {
         assert!(h.join().unwrap() > 0);
     }
 
-    let expected: BTreeMap<String, ()> = engine.live_doc_ids().into_iter().map(|id| (id, ())).collect();
+    let expected: BTreeMap<String, ()> = engine
+        .live_doc_ids()
+        .into_iter()
+        .map(|id| (id, ()))
+        .collect();
     assert!(expected.contains_key("new-24"));
     assert!(!expected.contains_key("init-0"));
 

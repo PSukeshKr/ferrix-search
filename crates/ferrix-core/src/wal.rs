@@ -209,12 +209,16 @@ fn decode_body(body: &[u8]) -> Result<WalOp> {
                 .checked_mul(4)
                 .ok_or_else(|| FerrixError::CorruptData("WAL vec size overflow".into()))?;
             if cur + vec_bytes != body.len() {
-                return Err(FerrixError::CorruptData("WAL upsert trailing/missing bytes".into()));
+                return Err(FerrixError::CorruptData(
+                    "WAL upsert trailing/missing bytes".into(),
+                ));
             }
             let mut vector = Vec::with_capacity(vec_len);
             for i in 0..vec_len {
                 let start = cur + i * 4;
-                vector.push(f32::from_le_bytes(body[start..start + 4].try_into().unwrap()));
+                vector.push(f32::from_le_bytes(
+                    body[start..start + 4].try_into().unwrap(),
+                ));
             }
             Ok(WalOp::Upsert {
                 doc_id,

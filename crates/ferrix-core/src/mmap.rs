@@ -71,7 +71,14 @@ impl MmapFile {
         let handle = file.as_raw_handle() as *mut c_void;
         // SAFETY: `handle` is valid for the lifetime of `file`; `len > 0`.
         let mapping = unsafe {
-            CreateFileMappingW(handle, std::ptr::null(), PAGE_READONLY, 0, 0, std::ptr::null())
+            CreateFileMappingW(
+                handle,
+                std::ptr::null(),
+                PAGE_READONLY,
+                0,
+                0,
+                std::ptr::null(),
+            )
         };
         if mapping.is_null() {
             return Err(io::Error::last_os_error());

@@ -197,7 +197,13 @@ impl PyFerrixEngine {
     }
 
     /// Insert or update a single document (WAL-logged when directory-backed).
-    fn upsert(&self, py: Python<'_>, doc_id: String, text: String, vector: Vec<f32>) -> PyResult<()> {
+    fn upsert(
+        &self,
+        py: Python<'_>,
+        doc_id: String,
+        text: String,
+        vector: Vec<f32>,
+    ) -> PyResult<()> {
         py.allow_threads(|| self.inner.upsert(doc_id, text, vector))
             .map_err(map_err)
     }
@@ -270,7 +276,9 @@ impl PyFerrixEngine {
         ef_search: Option<usize>,
     ) -> PyResult<Vec<Vec<(String, f32)>>> {
         if dim == 0 || queries_flat.len() % dim != 0 {
-            return Err(PyValueError::new_err("queries_flat length must be divisible by dim"));
+            return Err(PyValueError::new_err(
+                "queries_flat length must be divisible by dim",
+            ));
         }
         let n_q = queries_flat.len() / dim;
         py.allow_threads(|| {

@@ -296,10 +296,7 @@ impl Bm25Index {
             }
         }
 
-        let mut results: Vec<(u32, f32)> = heap
-            .into_iter()
-            .map(|h| (h.doc_id, h.score))
-            .collect();
+        let mut results: Vec<(u32, f32)> = heap.into_iter().map(|h| (h.doc_id, h.score)).collect();
         results.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         results
     }

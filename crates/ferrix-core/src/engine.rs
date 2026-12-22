@@ -307,7 +307,11 @@ impl HybridEngine {
             .into_iter()
             .map(|(doc_id, score)| SearchHit { doc_id, score })
             .collect();
-        out.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.doc_id.cmp(&b.doc_id)));
+        out.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.doc_id.cmp(&b.doc_id))
+        });
         out.truncate(top_k);
         Ok(out)
     }
@@ -491,7 +495,11 @@ impl EngineState {
             }
         }
 
-        hits.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.doc_id.cmp(&b.doc_id)));
+        hits.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.doc_id.cmp(&b.doc_id))
+        });
         hits.truncate(top_k);
         hits
     }
@@ -541,7 +549,11 @@ impl EngineState {
             }
         }
 
-        hits.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.doc_id.cmp(&b.doc_id)));
+        hits.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.doc_id.cmp(&b.doc_id))
+        });
         hits.truncate(top_k);
         Ok(hits)
     }

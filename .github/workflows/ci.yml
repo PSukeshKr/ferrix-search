@@ -42,7 +42,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[dev]" pip-audit
-          maturin develop --release
       - name: Ruff lint
         run: ruff check python scripts tests
       - name: Ruff format check

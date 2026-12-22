@@ -27,7 +27,7 @@ jobs:
       - name: Run full benchmark suite (vs faiss-cpu & rank_bm25)
         run: python scripts/run_benchmarks.py
       - name: Upload benchmark results and Pareto plot
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scifact-benchmark
           path: |

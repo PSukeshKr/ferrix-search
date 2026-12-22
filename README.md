@@ -32,7 +32,7 @@ flowchart LR
 
 ```bash
 git clone https://github.com/PSukeshKr/ferrix-search.git && cd ferrix-search
-python -m pip install ".[dev]" && maturin develop --release
+python -m pip install ".[dev]"
 pytest --cov=ferrix_search
 ```
 
@@ -47,20 +47,65 @@ hits = engine.search_hybrid("vbyte postings", [0.1] * 384, top_k=5)
 
 ## Benchmarks (BEIR SciFact, CPU)
 
-All benchmarks run single-threaded (`faiss.omp_set_num_threads(1)`) on BEIR SciFact (5,183 scientific abstracts, 300 test queries, `BAAI/bge-small-en-v1.5` 384-d normalized embeddings) via [`.github/workflows/benchmark.yml`](.github/workflows/benchmark.yml). Exact measured results are committed in [`eval/results.json`](eval/results.json).
+All numbers below are measured single-threaded (`faiss.omp_set_num_threads(1)`, 5-run average over 300 queries) on **BEIR SciFact** (5,183 scientific abstracts, 300 test queries, `BAAI/bge-small-en-v1.5` 384-d L2-normalized embeddings). Exact reproducible data is committed in [`eval/results.json`](eval/results.json) (commit `445f9c8`).
 
-_Pending initial CI benchmark run — numbers and Pareto plot will be filled directly from `eval/results.json`._
+**Environment:** `Linux-7.0.0-1024-azure-x86_64-with-glibc2.43` · AMD Ryzen 5 7530U · 15.6 GB RAM · AVX2+FMA enabled (`avx2_fma: true`) · seed `42` · generated via [`.github/workflows/benchmark.yml`](.github/workflows/benchmark.yml).
+
+![BEIR SciFact Recall@10 vs QPS Pareto Curve](docs/benchmarks/scifact_pareto.png)
+
+### Lexical BM25 (`ferrix-search` vs `rank_bm25`)
+
+| Engine | QPS (single-thread) | Recall@10 | nDCG@10 | MRR@10 | Posting Bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `rank_bm25` (`BM25Okapi`) | 81.7 | 0.7790 | 0.6549 | 0.6212 | — |
+| **`ferrix-search` (delta+VByte)** | **2,871.1 (35.1×)** | **0.7876** | **0.6634** | **0.6309** | **1.39 MB** (3.65× vs 5.07 MB raw) |
+
+### Dense HNSW (`ferrix-search` vs `faiss-cpu`, `M=16`, `efConstruction=200`)
+
+| Engine | Build Time | Peak RSS Δ | Cold Load | On-Disk Size | `ef=128` QPS | `ef=128` ANN R@10 | `ef=256` QPS | `ef=256` ANN R@10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `faiss-cpu` `IndexHNSWFlat` | **889.7 ms** | 0.06 MB\* | **1.18 ms** | **8.30 MB** | 7,952.8 | 0.9993 | 4,635.1 | **1.0000** |
+| `ferrix-search` HNSW `f32` | 2,097.5 ms | 37.60 MB | 65.81 ms | 18.07 MB† | 7,120.9 | **0.9997** | 4,504.1 | **1.0000** |
+| `ferrix-search` HNSW `SQ8` | 1,931.2 ms | **5.82 MB** | 43.61 ms | 12.38 MB† | **10,248.7** | 0.9890 | **5,992.9** | 0.9897 |
+
+_\*FAISS `IndexHNSWFlat` RSS delta appears near zero because freed pages from the preceding `IndexFlatIP` + Python allocator arena stayed resident in the same process._
+_†`FRXS` segments store raw document texts + BM25 posting lists alongside the HNSW graph and vectors so compaction rebuilds losslessly from disk without an external doc store._
+
+### Full Pareto Sweep (`ann_recall@10` vs QPS)
+
+| `ef_search` | FAISS Flat QPS (R@10) | ferrix `f32` QPS (R@10) | ferrix `SQ8` QPS (R@10) |
+| ---: | ---: | ---: | ---: |
+| 16 | 43,063.0 (0.9410) | 28,621.4 (0.9710) | 35,694.5 (0.9650) |
+| 32 | 25,560.9 (0.9837) | 19,318.4 (0.9907) | 25,481.8 (0.9820) |
+| 64 | 14,640.8 (0.9967) | 11,933.9 (0.9980) | 16,578.0 (0.9880) |
+| 128 | 7,952.8 (0.9993) | 7,120.9 (0.9997) | 10,248.7 (0.9890) |
+| 256 | 4,635.1 (1.0000) | 4,504.1 (1.0000) | 5,992.9 (0.9897) |
+
+### End-to-End IR Quality (SciFact `qrels`, top-10)
+
+| Mode | Recall@10 | nDCG@10 | MRR@10 |
+| --- | ---: | ---: | ---: |
+| Ground truth (`faiss.IndexFlatIP`) | 0.8452 | 0.7201 | 0.6846 |
+| BM25 only (`ferrix-search`) | 0.7876 | 0.6634 | 0.6309 |
+| Hybrid RRF (`ferrix f32`, `ef=128`, `k=60`) | 0.8446 | 0.7143 | 0.6774 |
+| **Hybrid RRF (`ferrix SQ8`, `ef=128`, `k=60`)** | **0.8479** | 0.7152 | 0.6777 |
 
 ## Limitations and Failure Analysis
 - **No Product Quantization (PQ):** Intentionally cut per [ADR 0003](docs/decisions/0003-hnsw-sq8-no-pq.md); SQ8 captures the cleanest 4× memory win without k-means codebook training overhead.
-- **Not faster than FAISS:** `faiss-cpu` uses cache-prefetched flat graph layouts and C++ micro-tuned SIMD tables. This project optimizes for transparency, zero dependencies, and honest trade-off measurement.
-- **Segment size includes raw text:** `FRXS` stores raw document text so checkpoints can rebuild BM25 + HNSW losslessly from disk without an external document store; that inflates disk size compared to vector-only FAISS index files.
-- **No block-SIMD posting compression / skip lists:** Linear VByte decoding works well at 5K–100K docs; multi-million-doc corpora would need BP128 / StreamVByte blocks and max-score / WAND pruning.
-- **Single-writer delta buffer:** Heavy sustained write throughput serializes behind `RwLock::write`; reads remain parallel.
+- **Cold-start load is slower than FAISS (`43.6 ms` vs `1.18 ms`):** `FRXS` runs a full-file CRC32 check and eagerly parses raw doc strings, the BM25 term dictionary `HashMap`, HNSW adjacency lists, and vector buffers out of the mmap. Posting lists themselves are read zero-copy straight from mapped pages.
+- **Not designed to beat FAISS at high-`ef` / low-`ef` `f32`:** At `ef=16`, FAISS Flat is 1.5× faster than `ferrix f32` (though `ferrix f32` hits higher recall: `0.971` vs `0.941` due to Algorithm 4 neighbor pruning). At `ef=128–256`, `ferrix SQ8` edges out `faiss-cpu IndexHNSWFlat` by cutting memory bandwidth 4×, trading ~1.0 point of ANN Recall@10 (`0.989` vs `0.999`).
+- **Disk size includes raw text:** `FRXS` bundles raw texts for lossless checkpoint compaction (`12.38 MB` SQ8 / `18.07 MB` f32 vs `8.30 MB` vector-only FAISS).
+- **Single-writer delta buffer:** Heavy concurrent writes serialize behind `RwLock::write`; reads scale in parallel with the GIL released.
+- **No block-SIMD posting compression / skip lists:** Linear VByte decoding is fast at 5K–100K docs; multi-million-doc corpora would need BP128 / StreamVByte blocks and WAND pruning.
 
 ## Postmortem
-_Recorded from real build, test, and benchmark runs (no fabricated findings)._
-- **Environment constraint during development:** On the local Windows laptop, Windows Smart App Control blocked unsigned `rustup-init.exe`, `pyarrow.lib`, and `faiss._swigfaiss` DLLs, while WSL2 lacked outbound network access. Instead of bypassing host security controls, Rust compilation, `proptest` fuzzing, Linux+Windows matrix tests, and the full BEIR SciFact benchmark against `faiss-cpu` and `rank_bm25` were wired directly to public GitHub Actions runners ([`ci.yml`](.github/workflows/ci.yml), [`benchmark.yml`](.github/workflows/benchmark.yml)), making every number reproducible from a clean checkout.
+_Real measured findings from CI and benchmark runs (no fabricated metrics)._
+- **SQ8 HNSW build bottleneck (8.38× speedup):**
+  - *Symptom:* In the first BEIR SciFact benchmark run (commit `3328a09`), `ferrix_hnsw_sq8` took **16,176.9 ms** to build vs **2,072.2 ms** for `ferrix_hnsw_f32` (**7.8× slower**).
+  - *Root cause:* During Algorithm 4 neighbor pruning in `insert_node()`, `dist_nodes()` called scalar `Sq8Quantizer::score_codes()`, dequantizing both `u8` vectors element-by-element inside the hot construction loop with zero SIMD.
+  - *Fix & trade-off:* Retained the transient normalized `f32` buffer during `HnswIndex::build()`, switched construction comparisons to AVX2+FMA `dot_f32`, and encoded/dropped the `f32` buffer once the graph finished building (zero extra steady-state memory, identical segment format).
+  - *Measured result (commit `445f9c8`):* SQ8 build time dropped from **16,176.9 ms → 1,931.2 ms** (**8.38× faster**), while keeping `5.82 MB` RSS delta and identical `0.9890` ANN Recall@10 at `ef=128`.
+- **Host security policy during local build:** Windows Smart App Control blocked unsigned `rustup-init.exe`, `pyarrow.lib`, and `faiss._swigfaiss` DLLs locally, and WSL2 had no outbound network access. Rather than bypassing host security controls, Rust builds, `proptest` fuzzing, Linux+Windows CI matrix checks, and BEIR SciFact benchmarks were executed on public GitHub Actions runners ([`ci.yml`](.github/workflows/ci.yml), [`benchmark.yml`](.github/workflows/benchmark.yml)).
 
 ## Design Decisions
 - [ADR 0001: Rust + PyO3 with a Zero-Dependency Core Crate](docs/decisions/0001-rust-pyo3-zero-dep-core.md)

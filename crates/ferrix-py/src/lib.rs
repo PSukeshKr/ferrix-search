@@ -1,3 +1,6 @@
+// PyO3 0.22 `#[pymethods]` expands `?` into a redundant `PyErr::from` on modern clippy.
+#![allow(clippy::useless_conversion)]
+
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 

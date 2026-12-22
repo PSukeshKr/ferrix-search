@@ -1,0 +1,35 @@
+name: Benchmark (BEIR SciFact)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  benchmark:
+    name: BEIR SciFact CPU Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install package and benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[bench]" maturin
+          maturin develop --release
+      - name: Prepare BEIR SciFact dataset and embeddings
+        run: python scripts/prepare_scifact.py
+      - name: Run full benchmark suite (vs faiss-cpu & rank_bm25)
+        run: python scripts/run_benchmarks.py
+      - name: Upload benchmark results and Pareto plot
+        uses: actions/upload-artifact@v4
+        with:
+          name: scifact-benchmark
+          path: |
+            eval/results.json
+            docs/benchmarks/scifact_pareto.png

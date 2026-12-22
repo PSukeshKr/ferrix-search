@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run core tests & proptest suite
+        run: cargo test -p ferrix-core
+
+  python:
+    name: Python Build, Lint & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install dev dependencies and build extension
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]" pip-audit
+          maturin develop --release
+      - name: Ruff lint
+        run: ruff check python scripts tests
+      - name: Ruff format check
+        run: ruff format --check python scripts tests
+      - name: Type check (mypy)
+        run: mypy python tests
+      - name: Run pytest with coverage threshold
+        run: pytest --cov=ferrix_search --cov-fail-under=70
+      - name: Dependency audit (warn-only for transitive CVEs)
+        continue-on-error: true
+        run: pip-audit

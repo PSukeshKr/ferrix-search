@@ -320,8 +320,12 @@ mod tests {
         let a: Vec<f32> = (0..37).map(|i| (i as f32 * 0.13).sin()).collect();
         let b: Vec<f32> = (0..37).map(|i| (i as f32 * 0.29).cos()).collect();
         let u: Vec<u8> = (0..37).map(|i| ((i * 7) % 256) as u8).collect();
-        let ia: Vec<i8> = (0..37).map(|i| (((i * 11) % 255) as i32 - 127) as i8).collect();
-        let ib: Vec<i8> = (0..37).map(|i| (((i * 5) % 255) as i32 - 127) as i8).collect();
+        let ia: Vec<i8> = (0..37)
+            .map(|i| (((i * 11) % 255) as i32 - 127) as i8)
+            .collect();
+        let ib: Vec<i8> = (0..37)
+            .map(|i| (((i * 5) % 255) as i32 - 127) as i8)
+            .collect();
 
         assert!((dot_f32(&a, &b) - dot_f32_scalar(&a, &b)).abs() < 1e-4);
         assert!((l2_sq_f32(&a, &b) - l2_sq_f32_scalar(&a, &b)).abs() < 1e-4);

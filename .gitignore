@@ -1,0 +1,35 @@
+# Rust build artifacts
+/target/
+crates/*/target/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+*.dylib
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+python/ferrix_search/_core*.pyd
+python/ferrix_search/_core*.so
+
+# Local datasets & runtime index files
+data/
+*.frxs
+*.wal
+*.tmp
+.env
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,13 @@
+[package]
+name = "ferrix-core"
+description = "Zero-dependency hybrid search engine core (VByte BM25, HNSW, SQ8, AVX2, mmap segments, WAL)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+# Zero runtime dependencies: std only (+ platform mmap syscalls and x86_64 AVX2 intrinsics).
+[dependencies]
+
+[dev-dependencies]
+proptest = "1.5"

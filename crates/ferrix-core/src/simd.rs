@@ -127,10 +127,10 @@ pub fn dot_i8_scalar(a: &[i8], b: &[i8]) -> i32 {
     acc
 }
 
-/// L2-normalize a vector in-place. Zero vectors are left unchanged.
+/// L2-normalize a vector in-place. Zero and already-unit vectors are left bit-exact.
 pub fn normalize_in_place(v: &mut [f32]) {
     let norm_sq = dot_f32(v, v);
-    if norm_sq > 1e-12 {
+    if norm_sq > 1e-12 && (norm_sq - 1.0).abs() > 1e-6 {
         let inv = 1.0 / norm_sq.sqrt();
         for x in v.iter_mut() {
             *x *= inv;

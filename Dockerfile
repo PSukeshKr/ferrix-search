@@ -17,7 +17,7 @@ COPY python ./python
 RUN python3 -m pip install --no-cache-dir --break-system-packages "maturin==1.7.4" \
     && maturin build --release --out /dist --interpreter python3
 
-FROM python:3.12.7-slim-bookworm AS runtime
+FROM python:3.15.2-slim-bookworm AS runtime
 
 RUN groupadd --system ferrix && useradd --system --gid ferrix --create-home ferrix
 

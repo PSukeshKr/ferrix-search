@@ -204,7 +204,25 @@ impl HnswIndex {
             normalize_in_place(&mut normalized[start..start + config.dim]);
         }
 
-        let vectors = match config.quant_mode {
+        let mut index = Self {
+            config,
+            vectors: VectorStore::F32(Vec::new()),
+            levels: Vec::with_capacity(n),
+            links: Vec::with_capacity(n),
+            entry_point: None,
+            max_level: 0,
+            rng: Rng::new(config.seed),
+        };
+
+        let level_mult = config.level_mult();
+        for id in 0..n {
+            let level = index.rng.sample_level(level_mult);
+            index.levels.push(level as u8);
+            index.links.push(vec![Vec::new(); level + 1]);
+            index.insert_node(id as u32, level, &normalized);
+        }
+
+        index.vectors = match config.quant_mode {
             QuantMode::F32 => VectorStore::F32(normalized),
             QuantMode::Sq8 => {
                 if n == 0 {
@@ -229,24 +247,6 @@ impl HnswIndex {
                 }
             }
         };
-
-        let mut index = Self {
-            config,
-            vectors,
-            levels: Vec::with_capacity(n),
-            links: Vec::with_capacity(n),
-            entry_point: None,
-            max_level: 0,
-            rng: Rng::new(config.seed),
-        };
-
-        let level_mult = config.level_mult();
-        for id in 0..n {
-            let level = index.rng.sample_level(level_mult);
-            index.levels.push(level as u8);
-            index.links.push(vec![Vec::new(); level + 1]);
-            index.insert_node(id as u32, level, &normalized);
-        }
 
         Ok(index)
     }
@@ -318,9 +318,8 @@ impl HnswIndex {
         // Phase 1: greedy descent from top layer down to node_level + 1.
         if self.max_level > node_level {
             for level in (node_level + 1..=self.max_level).rev() {
-                let (next_ep, next_dist) = self.greedy_search_layer_build(
-                    build_vecs, query_vec, curr_ep, curr_dist, level,
-                );
+                let (next_ep, next_dist) = self
+                    .greedy_search_layer_build(build_vecs, query_vec, curr_ep, curr_dist, level);
                 curr_ep = next_ep;
                 curr_dist = next_dist;
             }

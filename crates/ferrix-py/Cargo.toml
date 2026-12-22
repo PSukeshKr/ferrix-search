@@ -1,0 +1,15 @@
+[package]
+name = "ferrix-py"
+description = "PyO3 Python bindings for ferrix-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+ferrix-core = { path = "../ferrix-core" }
+pyo3 = { version = "0.22", features = ["extension-module", "abi3-py39"] }

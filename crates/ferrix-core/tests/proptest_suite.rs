@@ -237,22 +237,32 @@ fn concurrent_readers_and_writer_under_rwlock() {
     engine.checkpoint().unwrap();
 
     let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mut handles = Vec::new();
     for _t in 0..4 {
         let e = Arc::clone(&engine);
         let s = Arc::clone(&stop);
+        let st = Arc::clone(&started);
         handles.push(thread::spawn(move || {
             let q = vec![0.1f32; dim];
             let mut reads = 0usize;
-            while !s.load(Ordering::Relaxed) {
+            st.fetch_add(1, Ordering::Release);
+            loop {
                 let hits = e
                     .search_hybrid("search rust", &q, 5, Some(16), None)
                     .unwrap();
                 assert!(!hits.is_empty());
                 reads += 1;
+                if s.load(Ordering::Relaxed) {
+                    break;
+                }
             }
             reads
         }));
+    }
+
+    while started.load(Ordering::Acquire) < 4 {
+        thread::yield_now();
     }
 
     for i in 0..25 {

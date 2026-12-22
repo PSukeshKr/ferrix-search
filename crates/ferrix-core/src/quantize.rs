@@ -156,18 +156,6 @@ impl Sq8Quantizer {
     pub fn score_query(&self, query: &Sq8Query, codes: &[u8]) -> f32 {
         query.base + dot_f32_u8(&query.q_scaled, codes)
     }
-
-    /// Compute symmetric approximate dot product between two quantized codes (used during build).
-    #[inline]
-    pub fn score_codes(&self, a: &[u8], b: &[u8]) -> f32 {
-        let mut acc = 0.0f32;
-        for j in 0..self.dim {
-            let va = self.mins[j] + self.scales[j] * (a[j] as f32);
-            let vb = self.mins[j] + self.scales[j] * (b[j] as f32);
-            acc += va * vb;
-        }
-        acc
-    }
 }
 
 #[cfg(test)]

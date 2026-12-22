@@ -245,7 +245,7 @@ impl HnswIndex {
             let level = index.rng.sample_level(level_mult);
             index.levels.push(level as u8);
             index.links.push(vec![Vec::new(); level + 1]);
-            index.insert_node(id as u32, level);
+            index.insert_node(id as u32, level, &normalized);
         }
 
         Ok(index)
@@ -295,49 +295,31 @@ impl HnswIndex {
     }
 
     #[inline]
-    fn dist_nodes(&self, a: u32, b: u32) -> f32 {
+    fn dist_nodes_build(&self, build_vecs: &[f32], a: u32, b: u32) -> f32 {
         let d = self.config.dim;
         let sa = a as usize * d;
         let sb = b as usize * d;
-        match &self.vectors {
-            VectorStore::F32(buf) => 1.0 - dot_f32(&buf[sa..sa + d], &buf[sb..sb + d]),
-            VectorStore::Sq8 { quantizer, codes } => {
-                1.0 - quantizer.score_codes(&codes[sa..sa + d], &codes[sb..sb + d])
-            }
-        }
+        1.0 - dot_f32(&build_vecs[sa..sa + d], &build_vecs[sb..sb + d])
     }
 
-    fn insert_node(&mut self, node_id: u32, node_level: usize) {
+    fn insert_node(&mut self, node_id: u32, node_level: usize, build_vecs: &[f32]) {
         let Some(mut curr_ep) = self.entry_point else {
             self.entry_point = Some(node_id);
             self.max_level = node_level;
             return;
         };
 
-        // Materialize node vector once for query-vs-existing comparisons during construction.
+        // Use transient normalized f32 vectors during graph build so SQ8 construction
+        // gets AVX2+FMA speed instead of scalar dequantization in Algorithm 4 pruning.
         let d = self.config.dim;
-        let query_vec: Vec<f32> = match &self.vectors {
-            VectorStore::F32(buf) => buf[node_id as usize * d..(node_id as usize + 1) * d].to_vec(),
-            VectorStore::Sq8 { quantizer, codes } => {
-                quantizer.decode(&codes[node_id as usize * d..(node_id as usize + 1) * d])
-            }
-        };
-        let sq8_query = match &self.vectors {
-            VectorStore::F32(_) => None,
-            VectorStore::Sq8 { quantizer, .. } => Some(quantizer.prepare_query(&query_vec)),
-        };
-
-        let mut curr_dist = self.dist_f32_query(&query_vec, sq8_query.as_ref(), curr_ep);
+        let query_vec = &build_vecs[node_id as usize * d..(node_id as usize + 1) * d];
+        let mut curr_dist = self.dist_nodes_build(build_vecs, node_id, curr_ep);
 
         // Phase 1: greedy descent from top layer down to node_level + 1.
         if self.max_level > node_level {
             for level in (node_level + 1..=self.max_level).rev() {
-                let (next_ep, next_dist) = self.greedy_search_layer(
-                    &query_vec,
-                    sq8_query.as_ref(),
-                    curr_ep,
-                    curr_dist,
-                    level,
+                let (next_ep, next_dist) = self.greedy_search_layer_build(
+                    build_vecs, query_vec, curr_ep, curr_dist, level,
                 );
                 curr_ep = next_ep;
                 curr_dist = next_dist;
@@ -354,9 +336,9 @@ impl HnswIndex {
             } else {
                 self.config.m
             };
-            let candidates = self.search_layer(
-                &query_vec,
-                sq8_query.as_ref(),
+            let candidates = self.search_layer_build(
+                build_vecs,
+                query_vec,
                 curr_ep,
                 self.config.ef_construction,
                 level,
@@ -367,7 +349,7 @@ impl HnswIndex {
                 curr_ep = best.id;
             }
 
-            let selected = self.select_neighbors_heuristic(&candidates, max_conn);
+            let selected = self.select_neighbors_heuristic(build_vecs, &candidates, max_conn);
             self.links[node_id as usize][level] = selected.clone();
 
             for nb in selected {
@@ -384,14 +366,14 @@ impl HnswIndex {
                         let mut cands: Vec<MinCandidate> = adj
                             .iter()
                             .map(|&other| MinCandidate {
-                                dist: self.dist_nodes(nb, other),
+                                dist: self.dist_nodes_build(build_vecs, nb, other),
                                 id: other,
                             })
                             .collect();
                         cands.sort_by(|a, b| {
                             a.dist.total_cmp(&b.dist).then_with(|| a.id.cmp(&b.id))
                         });
-                        self.select_neighbors_heuristic(&cands, max_conn)
+                        self.select_neighbors_heuristic(build_vecs, &cands, max_conn)
                     };
                     self.links[nb as usize][level] = pruned;
                 }
@@ -402,6 +384,104 @@ impl HnswIndex {
             self.entry_point = Some(node_id);
             self.max_level = node_level;
         }
+    }
+
+    #[inline]
+    fn greedy_search_layer_build(
+        &self,
+        build_vecs: &[f32],
+        query: &[f32],
+        mut ep: u32,
+        mut ep_dist: f32,
+        level: usize,
+    ) -> (u32, f32) {
+        let d = self.config.dim;
+        loop {
+            let mut improved = false;
+            for &nb in &self.links[ep as usize][level] {
+                let s = nb as usize * d;
+                let dist = 1.0 - dot_f32(query, &build_vecs[s..s + d]);
+                if dist < ep_dist {
+                    ep_dist = dist;
+                    ep = nb;
+                    improved = true;
+                }
+            }
+            if !improved {
+                return (ep, ep_dist);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn search_layer_build(
+        &self,
+        build_vecs: &[f32],
+        query: &[f32],
+        entry: u32,
+        ef: usize,
+        level: usize,
+        visited: &mut [u32],
+        stamp: &mut u32,
+    ) -> Vec<MinCandidate> {
+        *stamp = stamp.wrapping_add(1);
+        if *stamp == 0 {
+            visited.fill(0);
+            *stamp = 1;
+        }
+        let s = *stamp;
+        let dim = self.config.dim;
+
+        let ef = ef.max(1);
+        let mut candidates = BinaryHeap::with_capacity(ef * 2);
+        let mut results = BinaryHeap::with_capacity(ef + 1);
+
+        visited[entry as usize] = s;
+        let es = entry as usize * dim;
+        let entry_dist = 1.0 - dot_f32(query, &build_vecs[es..es + dim]);
+        candidates.push(MinCandidate {
+            dist: entry_dist,
+            id: entry,
+        });
+        results.push(MaxCandidate {
+            dist: entry_dist,
+            id: entry,
+        });
+
+        while let Some(curr) = candidates.pop() {
+            if let Some(worst) = results.peek() {
+                if curr.dist > worst.dist && results.len() >= ef {
+                    break;
+                }
+            }
+            for &nb in &self.links[curr.id as usize][level] {
+                let idx = nb as usize;
+                if visited[idx] == s {
+                    continue;
+                }
+                visited[idx] = s;
+                let ns = idx * dim;
+                let dist = 1.0 - dot_f32(query, &build_vecs[ns..ns + dim]);
+                let worst_dist = results.peek().map_or(f32::INFINITY, |w| w.dist);
+                if results.len() < ef || dist < worst_dist {
+                    candidates.push(MinCandidate { dist, id: nb });
+                    results.push(MaxCandidate { dist, id: nb });
+                    if results.len() > ef {
+                        results.pop();
+                    }
+                }
+            }
+        }
+
+        let mut out: Vec<MinCandidate> = results
+            .into_iter()
+            .map(|m| MinCandidate {
+                dist: m.dist,
+                id: m.id,
+            })
+            .collect();
+        out.sort_by(|a, b| a.dist.total_cmp(&b.dist).then_with(|| a.id.cmp(&b.id)));
+        out
     }
 
     #[inline]
@@ -498,7 +578,12 @@ impl HnswIndex {
     }
 
     /// Algorithm 4 from Malkov & Yashunin (2018) with `keep_pruned_connections = true`.
-    fn select_neighbors_heuristic(&self, candidates: &[MinCandidate], max_m: usize) -> Vec<u32> {
+    fn select_neighbors_heuristic(
+        &self,
+        build_vecs: &[f32],
+        candidates: &[MinCandidate],
+        max_m: usize,
+    ) -> Vec<u32> {
         let mut selected: Vec<u32> = Vec::with_capacity(max_m);
         let mut discarded: Vec<u32> = Vec::new();
 
@@ -508,7 +593,7 @@ impl HnswIndex {
             }
             let mut good = true;
             for &prev in &selected {
-                if self.dist_nodes(cand.id, prev) < cand.dist {
+                if self.dist_nodes_build(build_vecs, cand.id, prev) < cand.dist {
                     good = false;
                     break;
                 }

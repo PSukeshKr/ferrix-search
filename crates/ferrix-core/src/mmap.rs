@@ -68,7 +68,7 @@ impl MmapFile {
             fn CloseHandle(h_object: *mut c_void) -> i32;
         }
 
-        let handle = file.as_raw_handle() as *mut c_void;
+        let handle = file.as_raw_handle();
         // SAFETY: `handle` is valid for the lifetime of `file`; `len > 0`.
         let mapping = unsafe {
             CreateFileMappingW(

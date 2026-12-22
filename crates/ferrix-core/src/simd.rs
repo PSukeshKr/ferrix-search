@@ -142,7 +142,7 @@ pub fn normalize_in_place(v: &mut [f32]) {
 pub fn has_avx2_fma() -> bool {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
-        return is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma");
+        is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma")
     }
     #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
     {

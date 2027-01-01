@@ -32,16 +32,21 @@ flowchart LR
 ## Quickstart (3 Verified Ways to Build & Test)
 
 ### Option A — Prebuilt Wheel (no Rust toolchain needed, fastest)
-Prebuilt `cp39-abi3` wheels for **Linux `x86_64`**, **Windows `x64`**, and **macOS `arm64`** are built and smoke-tested without Rust on every release ([Releases](https://github.com/PSukeshKr/ferrix-search/releases)).
+Prebuilt `cp39-abi3` wheels (works on Python 3.9–3.14) are attached to [`v0.2.0`](https://github.com/PSukeshKr/ferrix-search/releases/tag/v0.2.0) and smoke-tested on **Linux `x86_64`**, **macOS `arm64`**, and **Windows `x64`** without Rust installed.
 
 ```bash
 git clone https://github.com/PSukeshKr/ferrix-search.git && cd ferrix-search
 python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-python -m pip install "https://github.com/PSukeshKr/ferrix-search/releases/download/v0.2.0/<wheel>.whl" pytest numpy
+
+# Linux x86_64 (387 KB):
+python -m pip install "https://github.com/PSukeshKr/ferrix-search/releases/download/v0.2.0/ferrix_search-0.2.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" pytest numpy
+# macOS Apple Silicon (354 KB):
+python -m pip install "https://github.com/PSukeshKr/ferrix-search/releases/download/v0.2.0/ferrix_search-0.2.0-cp39-abi3-macosx_11_0_arm64.whl" pytest numpy
+# Windows x64 (274 KB):
+python -m pip install "https://github.com/PSukeshKr/ferrix-search/releases/download/v0.2.0/ferrix_search-0.2.0-cp39-abi3-win_amd64.whl" pytest numpy
+
 python examples/quickstart.py && pytest tests
 ```
-
-_(Replace `<wheel>.whl` with the matching wheel asset from the [`v0.2.0` Release page](https://github.com/PSukeshKr/ferrix-search/releases/tag/v0.2.0).)_
 
 ### Option B — Docker (no local Python or Rust needed)
 

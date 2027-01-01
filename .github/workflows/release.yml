@@ -18,15 +18,15 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64
-            args: --release --out dist
+            args: --release --out dist -i python3.12
             manylinux: auto
           - os: windows-latest
             target: x64
-            args: --release --out dist
+            args: --release --out dist -i python
             manylinux: ""
           - os: macos-latest
             target: arm64
-            args: --release --out dist
+            args: --release --out dist -i python
             manylinux: ""
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
         uses: PyO3/maturin-action@v1
         with:
           command: build
-          args: ${{ matrix.args }} --interpreter python
+          args: ${{ matrix.args }}
           manylinux: ${{ matrix.manylinux }}
       - uses: actions/upload-artifact@v4
         with:

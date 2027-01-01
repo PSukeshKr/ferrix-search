@@ -37,6 +37,17 @@ def rss_mb() -> float:
     return psutil.Process(os.getpid()).memory_info().rss / (1024.0 * 1024.0)
 
 
+def cpu_model() -> str:
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.lower().startswith("model name"):
+                _, _, value = line.partition(":")
+                if value.strip():
+                    return value.strip()
+    return platform.processor() or "unknown"
+
+
 def git_commit() -> str:
     try:
         return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
@@ -295,7 +306,7 @@ def main() -> None:
             "git_commit": git_commit(),
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
             "os": platform.platform(),
-            "cpu": platform.processor() or "AMD Ryzen 5 7530U",
+            "cpu": cpu_model(),
             "ram_gb": round(psutil.virtual_memory().total / (1024.0**3), 1),
             "avx2_fma": cpu_has_avx2_fma(),
             "faiss_threads": 1,

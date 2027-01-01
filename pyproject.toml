@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "ferrix-search"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency hybrid search engine in Rust (VByte BM25, HNSW, SQ8, AVX2, mmap segments, WAL) with PyO3 bindings"
 readme = "README.md"
 license = { text = "MIT" }
@@ -52,7 +52,7 @@ features = ["pyo3/extension-module"]
 [tool.ruff]
 line-length = 100
 target-version = "py39"
-src = ["python", "scripts", "tests"]
+src = ["python", "scripts", "tests", "examples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]

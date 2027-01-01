@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM rust:1.82.0-slim-bookworm AS builder
+FROM rust:1.88.0-slim-bookworm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
@@ -14,7 +14,7 @@ COPY Cargo.toml pyproject.toml README.md LICENSE ./
 COPY crates ./crates
 COPY python ./python
 
-RUN python3 -m pip install --no-cache-dir --break-system-packages "maturin==1.7.4" \
+RUN python3 -m pip install --no-cache-dir --break-system-packages "maturin==1.8.3" \
     && maturin build --release --out /dist --interpreter python3
 
 FROM python:3.12.7-slim-bookworm AS runtime

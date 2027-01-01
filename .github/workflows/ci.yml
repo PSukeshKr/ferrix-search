@@ -43,13 +43,36 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ".[dev]" pip-audit
       - name: Ruff lint
-        run: ruff check python scripts tests
+        run: ruff check python scripts tests examples
       - name: Ruff format check
-        run: ruff format --check python scripts tests
+        run: ruff format --check python scripts tests examples
       - name: Type check (mypy)
-        run: mypy python tests
+        run: mypy python tests examples
+      - name: Run quickstart demo
+        run: python examples/quickstart.py
       - name: Run pytest with coverage threshold
         run: pytest --cov=ferrix_search --cov-fail-under=70
       - name: Dependency audit (warn-only for transitive CVEs)
         continue-on-error: true
         run: pip-audit
+
+  docker:
+    name: Docker Build & Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t ferrix-search:ci .
+      - name: Verify /health and /search endpoints
+        run: |
+          docker run -d --name ferrix-smoke -p 127.0.0.1:8080:8080 ferrix-search:ci
+          trap "docker rm -f ferrix-smoke || true" EXIT
+          for i in $(seq 1 15); do
+            if curl -sf http://127.0.0.1:8080/health; then break; fi
+            sleep 1
+          done
+          echo ""
+          curl -sf http://127.0.0.1:8080/health | grep -q '"status": "ok"'
+          curl -sf -X POST http://127.0.0.1:8080/search \
+            -H 'Content-Type: application/json' \
+            -d '{"query":"rust","top_k":3}' | grep -q '"hits"'

@@ -1,6 +1,7 @@
 # ferrix-search
 
 [![CI](https://github.com/PSukeshKr/ferrix-search/actions/workflows/ci.yml/badge.svg)](https://github.com/PSukeshKr/ferrix-search/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/PSukeshKr/ferrix-search)](https://github.com/PSukeshKr/ferrix-search/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB.svg)](https://www.python.org/)
 [![Rust 1.78+](https://img.shields.io/badge/rust-1.78%2B-orange.svg)](https://www.rust-lang.org/)
@@ -28,13 +29,39 @@ flowchart LR
 - **Concurrency & Fusion (`engine.rs`, `ferrix-py`)**: `RwLock` over base segment + delta buffer, Reciprocal Rank Fusion (`k=60`), and GIL-free Python calls via `py.allow_threads`.
 - **Property-Based Tests (`proptest_suite.rs`)**: Fuzz/property checks for VByte codecs, SIMD-vs-scalar parity across arbitrary dimensions, SQ8 error bounds, arbitrary WAL tail truncations/bit-flips, concurrent reader/writer access, and byte-identical segment reload after restart.
 
-## Quickstart (3 Commands)
+## Quickstart (3 Verified Ways to Build & Test)
+
+### Option A — Prebuilt Wheel (no Rust toolchain needed, fastest)
+Prebuilt `cp39-abi3` wheels for **Linux `x86_64`**, **Windows `x64`**, and **macOS `arm64`** are built and smoke-tested without Rust on every release ([Releases](https://github.com/PSukeshKr/ferrix-search/releases)).
 
 ```bash
 git clone https://github.com/PSukeshKr/ferrix-search.git && cd ferrix-search
-python -m pip install ".[dev]"
-pytest --cov=ferrix_search
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python -m pip install "https://github.com/PSukeshKr/ferrix-search/releases/download/v0.2.0/<wheel>.whl" pytest numpy
+python examples/quickstart.py && pytest tests
 ```
+
+_(Replace `<wheel>.whl` with the matching wheel asset from the [`v0.2.0` Release page](https://github.com/PSukeshKr/ferrix-search/releases/tag/v0.2.0).)_
+
+### Option B — Docker (no local Python or Rust needed)
+
+```bash
+docker build -t ferrix-search .
+docker run --rm -p 8080:8080 ferrix-search
+# In another shell:
+curl http://127.0.0.1:8080/health
+curl -X POST http://127.0.0.1:8080/search -H "Content-Type: application/json" -d '{"query":"rust","top_k":3}'
+```
+
+### Option C — Build From Source (requires Rust 1.78+ & Python 3.9+)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python -m pip install ".[dev]"
+cargo test -p ferrix-core && python examples/quickstart.py && pytest --cov=ferrix_search
+```
+
+> **Troubleshooting:** Run `cargo test -p ferrix-core` (not `cargo test --workspace`), because `ferrix-py` is a Python `cdylib` (`extension-module`) verified via `pytest`. If you are on Ubuntu 24.04+ and see `externally-managed-environment`, create a `.venv` first as shown above.
 
 ```python
 from ferrix_search import FerrixEngine

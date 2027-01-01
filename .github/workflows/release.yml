@@ -1,0 +1,106 @@
+name: Release Wheels
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-wheels:
+    name: Build Wheel (${{ matrix.os }} / ${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64
+            args: --release --out dist --manylinux auto
+          - os: windows-latest
+            target: x64
+            args: --release --out dist
+          - os: macos-latest
+            target: arm64
+            args: --release --out dist
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build cp39-abi3 wheel with maturin
+        uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: ${{ matrix.args }} --interpreter python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.os }}-${{ matrix.target }}
+          path: dist/*.whl
+
+  build-sdist:
+    name: Build Source Distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  smoke-test-wheels:
+    name: Install & Test Wheel Without Rust (${{ matrix.os }})
+    needs: [build-wheels]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: wheel-ubuntu-latest-x86_64
+          - os: windows-latest
+            artifact: wheel-windows-latest-x64
+          - os: macos-latest
+            artifact: wheel-macos-latest-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
+      - name: Install prebuilt wheel and run quickstart + pytest (no Rust)
+        shell: bash
+        run: |
+          python -m venv .venv
+          if [ -f .venv/bin/python ]; then PY=.venv/bin/python; else PY=.venv/Scripts/python.exe; fi
+          "$PY" -m pip install --upgrade pip
+          "$PY" -m pip install dist/*.whl pytest numpy
+          "$PY" examples/quickstart.py
+          "$PY" -m pytest tests
+
+  publish-release:
+    name: Attach Wheels to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [smoke-test-wheels, build-sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Upload wheels and sdist to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*.whl
+            artifacts/*.tar.gz
+          generate_release_notes: true

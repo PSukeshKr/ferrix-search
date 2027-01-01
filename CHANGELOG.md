@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2027-01-01
+### Added
+- Prebuilt `cp39-abi3` Python wheels for Linux (`x86_64` manylinux), Windows (`x64`), and macOS (`arm64`) plus `sdist` via `.github/workflows/release.yml`, smoke-tested in clean virtualenvs **without Rust installed**.
+- Runnable zero-extra-dependency demo script (`examples/quickstart.py`) exercising BM25, HNSW (`SQ8`), Hybrid RRF, WAL persistence, delete compaction, and byte-identical mmap reload.
+- Docker build and `/health` + `/search` smoke-test job in GitHub Actions CI.
+
+### Fixed
+- Bumped `Dockerfile` builder image to `rust:1.88.0-slim-bookworm` and `maturin==1.8.3` so container builds stay reproducible.
+- `scripts/run_benchmarks.py` now reads `/proc/cpuinfo` `model name` on Linux instead of a hardcoded CPU fallback string.
+- Clarified `README.md` and `CONTRIBUTING.md` quickstarts (`venv`, zero-Rust wheel install, Docker, and `cargo test -p ferrix-core`).
+
 ## [0.1.0] - 2026-12-22
 ### Added
 - Zero-dependency `ferrix-core` Rust crate implementing:

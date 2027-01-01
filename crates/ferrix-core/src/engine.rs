@@ -244,8 +244,20 @@ impl HybridEngine {
             .dir
             .clone()
             .ok_or_else(|| FerrixError::InvalidArgument("engine is not directory-backed".into()))?;
-        let new_seg = guard.compact_segment()?;
         let seg_path = dir.join(SEGMENT_FILENAME);
+        // Fast path: avoid lossy SQ8 re-quantization and O(N) rebuild when nothing changed.
+        if guard.delta.is_empty() && !guard.deleted_base.iter().any(|&d| d) && seg_path.exists() {
+            if let Some(base) = guard.base.as_ref() {
+                let existing_len = base.byte_len() as u64;
+                if let Some(wal) = guard.wal.as_mut() {
+                    if wal.entries > 0 {
+                        wal.reset()?;
+                    }
+                }
+                return Ok(existing_len);
+            }
+        }
+        let new_seg = guard.compact_segment()?;
         let written = new_seg.write_atomic(&seg_path)?;
         // Reopen via OS mmap so subsequent reads stay zero-copy.
         let mapped = SegmentData::open_mmap(&seg_path)?;
